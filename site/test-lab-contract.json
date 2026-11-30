@@ -2,7 +2,7 @@
   "$schema": "./test-lab-contract.schema.json",
   "version": 3,
   "validation": {
-    "engine": "axe-core 4.14.0",
+    "engine": "axe-core 4.14.1",
     "browser": "Playwright Chromium",
     "scope": "Initial page state; observations are version-specific, not universal tool guarantees."
   },

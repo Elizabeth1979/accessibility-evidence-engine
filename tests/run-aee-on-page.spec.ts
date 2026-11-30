@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { access, readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -20,6 +21,12 @@ import {
 import { validateSchema } from "@aee/schemas";
 
 import { runApprovedScenario, startHtmlServer } from "./scenario-helpers";
+
+const pinnedAxeVersion = (
+  JSON.parse(readFileSync(require.resolve("@aee/playwright/package.json"), "utf8")) as {
+    dependencies: Record<string, string>;
+  }
+).dependencies["axe-core"];
 
 test("executeScenario integrates an approved real-page lane into one complete report", async ({
   browser,
@@ -613,7 +620,8 @@ test("runAeeOnPage preserves axe 4.14 WCAG results and locates failing elements"
   for (const rawResult of rawResults) {
     // The report reads this file through its schema, so what axe and AEE wrote must match it.
     expect(validateSchema("axeResult", rawResult)).toEqual({ valid: true, errors: [] });
-    expect(rawResult.testEngine.version).toBe("4.14.0");
+    // The axe AEE pins, not whichever copy another package brought in.
+    expect(rawResult.testEngine.version).toBe(pinnedAxeVersion);
     expect(rawResult.violations).toEqual(
       expect.arrayContaining([expect.objectContaining({ id: "button-name" })])
     );

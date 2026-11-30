@@ -13,6 +13,7 @@ All notable changes to Accessibility Evidence Engine are documented here. The pr
 
 ### Changed
 
+- Dependencies move to their current versions, in one change instead of seven Dependabot pull requests: axe-core and `@axe-core/playwright` 4.14.1, `openai` 7.60.0, `@anthropic-ai/sdk` 1.10.0, `marked` 18.3.0 (one copy for the site and `@aee/mcp`, which had pinned 18.0.14), `@guidepup/guidepup` 0.40.0 and `@guidepup/playwright` 0.21.0, `@types/node` 22.20.7, `eslint-plugin-oxlint` 1.95.0, and the CodeQL and `download-artifact` actions. The axe evidence test now reads the axe version AEE pins from `@aee/playwright`'s `package.json`, so a patch release of axe no longer needs the test edited by hand; it still fails if a run uses any other axe.
 - `npm run site:lab` builds first, as `npm run site:shots` does, so the deploy checks the lab contract against its schema before it writes the lab page.
 - `aee run` loads Playwright when it first starts a browser, not when the CLI starts, so `aee doctor` can say Playwright is missing instead of the CLI crashing on start-up. `launchChromium()` is the one place both start Chromium.
 
