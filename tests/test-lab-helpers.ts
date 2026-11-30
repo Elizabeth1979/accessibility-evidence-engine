@@ -51,6 +51,8 @@ export interface ScenarioReport {
   synthesis: {
     conclusion: string;
     status: Array<{ id: string; verdict: string; detail: string }>;
+    /** Axe rules that could not decide and need a person, advisory ones left out. */
+    uniqueIncompleteRules: string[];
     findings: Array<{
       ruleId: string;
       advisory: boolean;
@@ -131,7 +133,7 @@ export function labFixtureModel(): { provider: ModelProvider; requests: ModelReq
  */
 export async function runOnLabPage(
   browser: Browser,
-  labPage: LabPage,
+  labPage: Pick<LabPage, "title" | "url">,
   allowedActions: string[],
   testInfo: TestInfo,
   {

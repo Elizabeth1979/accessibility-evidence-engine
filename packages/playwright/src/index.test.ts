@@ -11,6 +11,7 @@ import {
   aggregateEvidenceManifests,
   announcedWithoutName,
   comparePointerAndKeyboardOutcomes,
+  conceptForFinding,
   enableExperimentalAxeRules,
   framesInsideOrigins,
   measureAgainstPixels,
@@ -30,6 +31,14 @@ import {
   type PageFrame,
   type PlaywrightPageLike
 } from "./index";
+
+test("conceptForFinding puts sweep kinds and axe rules in their registry concept", () => {
+  assert.equal(conceptForFinding("focus-lost")?.id, "focus-management");
+  assert.equal(conceptForFinding("status-not-announced")?.id, "status-messages");
+  assert.equal(conceptForFinding("button-name")?.id, "accessible-name");
+  // An axe rule the registry does not map belongs to no concept, rather than a guessed one.
+  assert.equal(conceptForFinding("region"), undefined);
+});
 
 test("enableExperimentalAxeRules switches on axe's experimental rules filed under WCAG A/AA", () => {
   const wcagTags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"];
