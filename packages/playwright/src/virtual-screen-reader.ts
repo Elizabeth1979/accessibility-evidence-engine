@@ -5,7 +5,9 @@ import { roles as ariaRoles } from "aria-query";
 import {
   ariaRoleOf,
   focusPlace,
+  frameNotReadNotes,
   frameNotes,
+  redactUrl,
   READER_NOTES_LEGEND,
   spokenRoleOf,
   TEXT_ROLE,
@@ -23,6 +25,7 @@ import type {
 import {
   capturePageDom,
   fetchAccessibilityNode,
+  framesInsideOrigins,
   mainFrameOf,
   withPageSessions,
   type AccessibilityNode,
@@ -77,6 +80,7 @@ export function renderPortableVirtualScreenReaderTranscript(
       lines.push(
         `   DOM focus: ${focusPlace(entry.domFocusBefore)} -> ${focusPlace(entry.domFocusAfter)}; moved: ${entry.focusMoved ? "yes" : "no"}`
       );
+      lines.push(...frameNotReadNotes(entry));
     }
   }
 
@@ -224,9 +228,14 @@ interface Reading {
  * way @axe-core/playwright loads axe, so a page's Content-Security-Policy does not refuse it and no
  * security setting is switched off. It reads the page but never focuses, clicks, types, or
  * dispatches events. It is useful portable evidence, not a substitute for VoiceOver, NVDA or JAWS.
+ *
+ * With `allowedOrigins`, it reads nothing inside a frame `framesInsideOrigins` leaves out, such as
+ * one a redirect took to another site: it says the frame's element, as a screen reader does before
+ * going in, notes that it did not read inside and why, and reads on after it.
  */
 export function createPortableVirtualScreenReader(
-  page: VirtualScreenReaderPage
+  page: VirtualScreenReaderPage,
+  options: { allowedOrigins?: string[] } = {}
 ): PortableVirtualScreenReader {
   const entries: VirtualScreenReaderEntry[] = [];
   const liveRegionAnnouncements: LiveRegionAnnouncement[] = [];
@@ -238,7 +247,14 @@ export function createPortableVirtualScreenReader(
   const cursor: Cursor = { frames: [] };
 
   const read = <Result>(use: (reading: Reading) => Promise<Result>) =>
-    withPageSessions(page.context(), page, (frames) => use(readingOf(frames, cursor)));
+    withPageSessions(page.context(), page, (frames) =>
+      use(
+        readingOf(
+          options.allowedOrigins ? framesInsideOrigins(frames, options.allowedOrigins) : frames,
+          cursor
+        )
+      )
+    );
 
   return {
     async command(command) {
@@ -259,6 +275,7 @@ export function createPortableVirtualScreenReader(
         const crossed = await framesCrossed(reading.page, dom, framesBefore, cursor.frames);
         const domFocusBefore = focusAt(before, places);
         const domFocusAfter = focusAt(after, places);
+        const frameNotRead = position && frameNotReadAt(reading.page, position);
         const entry: VirtualScreenReaderEntry = {
           sequence: entries.length + 1,
           timestamp: new Date().toISOString(),
@@ -266,6 +283,7 @@ export function createPortableVirtualScreenReader(
           announcement: position?.phrase || (await lastSpokenPhrase(reading, top)),
           ...crossed,
           ...(item ? { item } : {}),
+          ...(frameNotRead ? { frameNotRead } : {}),
           ...(domFocusBefore ? { domFocusBefore } : {}),
           ...(domFocusAfter ? { domFocusAfter } : {}),
           focusMoved: nodeKey(focusBefore) !== nodeKey(focusAfter)
@@ -356,6 +374,17 @@ function readingOf(page: PageSessions, cursor: Cursor): Reading {
     delete cursor.on;
   }
   return { page, cursor, documents: frameDocuments(page) };
+}
+
+/** The frame left unread whose element the reader is on, with its page's address and why. */
+function frameNotReadAt(
+  page: PageSessions,
+  { frameId, backendNodeId }: Position
+): VirtualScreenReaderEntry["frameNotRead"] {
+  const unread = page.framesNotRead.find(
+    ({ owner }) => owner?.frameId === frameId && owner.backendNodeId === backendNodeId
+  );
+  return unread && { url: redactUrl(unread.url), reason: unread.reason };
 }
 
 function frameById(page: PageSessions, frameId: string): PageFrame {
@@ -810,6 +839,7 @@ function cloneEntry(entry: VirtualScreenReaderEntry): VirtualScreenReaderEntry {
     ...(entry.framesLeft ? { framesLeft: entry.framesLeft.map(cloneFrame) } : {}),
     ...(entry.framesEntered ? { framesEntered: entry.framesEntered.map(cloneFrame) } : {}),
     ...(entry.item ? { item: cloneItem(entry.item) } : {}),
+    ...(entry.frameNotRead ? { frameNotRead: { ...entry.frameNotRead } } : {}),
     ...(entry.domFocusBefore ? { domFocusBefore: cloneFocus(entry.domFocusBefore) } : {}),
     ...(entry.domFocusAfter ? { domFocusAfter: cloneFocus(entry.domFocusAfter) } : {}),
     focusMoved: entry.focusMoved

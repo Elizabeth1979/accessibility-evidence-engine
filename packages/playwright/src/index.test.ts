@@ -123,7 +123,12 @@ test("framesInsideOrigins leaves out frames from another site and every frame in
       frame("away", "https://elsewhere.test/", "top"),
       frame("inside-away", "https://example.com/inner", "away"),
       frame("written-away", "about:blank", "away"),
-      frame("failed", "chrome-error://chromewebdata/", "top")
+      frame("failed", "chrome-error://chromewebdata/", "top"),
+      // A load the lane's guard stopped: Chrome shows its error page, and names what it stopped.
+      {
+        ...frame("stopped", "chrome-error://chromewebdata/", "top"),
+        unreachableUrl: "https://elsewhere.test/offers"
+      }
     ],
     framesNotRead: []
   };
@@ -145,6 +150,11 @@ test("framesInsideOrigins leaves out frames from another site and every frame in
     {
       url: "chrome-error://chromewebdata/",
       reason: "It shows Chrome's error page: its page did not load, or was stopped."
+    },
+    {
+      url: "https://elsewhere.test/offers",
+      reason:
+        "Its page is from https://elsewhere.test, which is not an allowed origin, so it was stopped; add it to them to check this frame."
     }
   ]);
 });
@@ -277,6 +287,9 @@ test("runInputComparison saves a deterministic trace for declared click and Ente
       };
 
       return {
+        async route() {},
+        async unroute() {},
+        on() {},
         async newPage() {
           return page;
         },

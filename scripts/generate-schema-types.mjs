@@ -69,7 +69,8 @@ export const TYPE_NAMES = {
       severity: "FindingSeverity",
       verdict: "JudgmentVerdict",
       targetBox: "ElementLocation",
-      videoEvidence: "InteractionVideoEvidence"
+      videoEvidence: "InteractionVideoEvidence",
+      unreadFrame: "FrameNotRead"
     }
   },
   "element-map.schema.json": {
