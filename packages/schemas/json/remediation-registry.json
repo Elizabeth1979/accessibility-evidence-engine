@@ -293,6 +293,14 @@
           "level": "AA",
           "relationship": "secondary",
           "url": "https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html"
+        },
+        {
+          "standard": "axe-core",
+          "version": "4.14",
+          "requirementId": "color-contrast",
+          "title": "Elements must meet minimum color contrast ratio thresholds",
+          "relationship": "detection",
+          "url": "https://dequeuniversity.com/rules/axe/4.14/color-contrast"
         }
       ],
       "patterns": ["color-contrast"],
