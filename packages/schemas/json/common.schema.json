@@ -149,6 +149,16 @@
         "pageHeight": { "type": "number", "minimum": 0 }
       }
     },
+    "unreadFrame": {
+      "description": "A frame whose content a lane did not check, and why: one showing a page outside the allowed origins or Chrome's error page, or one inside such a frame. Its element on the page is still checked.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["url", "reason"],
+      "properties": {
+        "url": { "type": "string", "minLength": 1 },
+        "reason": { "type": "string", "minLength": 1 }
+      }
+    },
     "videoEvidence": {
       "description": "The recording of a lane, captioned step by step: the video, its sidecar and its captions.",
       "type": "object",

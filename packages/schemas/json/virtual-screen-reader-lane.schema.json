@@ -34,6 +34,16 @@
       "type": "array",
       "items": { "$ref": "#/$defs/step" }
     },
+    "blockedNavigations": {
+      "description": "Navigations that left the allowed origins: each one the lane stopped, and each address a redirect took a frame to, whose content the reader then left unread.",
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "framesNotRead": {
+      "description": "Frames whose content the lane did not check, and why: one showing a page outside the allowed origins or Chrome's error page. The reader still says the frame's element and reads on after it.",
+      "type": "array",
+      "items": { "$ref": "./common.schema.json#/$defs/unreadFrame" }
+    },
     "transcript": {
       "$ref": "./virtual-screen-reader-transcript.schema.json"
     },

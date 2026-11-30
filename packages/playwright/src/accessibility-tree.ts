@@ -73,6 +73,11 @@ export interface FrameRecord {
   parentFrameId?: string;
   /** Its address. In evidence, with no credentials, query values or fragment. */
   url: string;
+  /**
+   * When it shows Chrome's error page: the address it did not load, as Chrome's frame tree names
+   * it, such as one a lane's navigation guard stopped.
+   */
+  unreachableUrl?: string;
   /** The `<iframe>` or `<frame>` element that holds it, as its parent frame's process numbers it. */
   ownerBackendNodeId?: number;
 }
@@ -135,7 +140,14 @@ export async function withCdpSession<Result>(
 }
 
 interface CdpFrameTree {
-  frame: { id: string; parentId?: string; url: string; urlFragment?: string };
+  frame: {
+    id: string;
+    parentId?: string;
+    url: string;
+    urlFragment?: string;
+    /** On Chrome's error page: the address the frame did not load. */
+    unreachableUrl?: string;
+  };
   childFrames?: CdpFrameTree[];
 }
 
@@ -173,11 +185,12 @@ export async function withPageSessions<Result>(
     );
     const frames: PageFrame[] = [];
     const addTree = (session: CdpSession, tree: CdpFrameTree) => {
-      const { id, parentId, url, urlFragment } = tree.frame;
+      const { id, parentId, url, urlFragment, unreachableUrl } = tree.frame;
       frames.push({
         frameId: id,
         ...(parentId ? { parentFrameId: parentId } : {}),
         url: url + (urlFragment ?? ""),
+        ...(unreachableUrl ? { unreachableUrl } : {}),
         session
       });
       for (const child of tree.childFrames ?? []) addTree(session, child);
@@ -232,16 +245,15 @@ export async function withPageSessions<Result>(
 export function framesInsideOrigins(page: PageSessions, allowedOrigins: string[]): PageSessions {
   const kept = new Set<string>();
   const framesNotRead = [...page.framesNotRead];
-  const frames = page.frames.filter(({ frameId, parentFrameId, url, ownerBackendNodeId }) => {
+  const frames = page.frames.filter((frame) => {
+    const { frameId, parentFrameId, ownerBackendNodeId } = frame;
+    // A frame on Chrome's error page is named by the address it did not load, when Chrome gives it.
+    const url = frame.unreachableUrl ?? frame.url;
     const reason = !parentFrameId
       ? undefined
       : !kept.has(parentFrameId)
         ? "It is inside a frame that was not read."
-        : url === CHROME_ERROR_PAGE
-          ? "It shows Chrome's error page: its page did not load, or was stopped."
-          : /^(about|data):/.test(url) || allowedOrigins.includes(new URL(url).origin)
-            ? undefined
-            : `It shows a page from ${new URL(url).origin}, which is not an allowed origin; add it to them to check this frame.`;
+        : whyFrameNotRead(frame.url, allowedOrigins, frame.unreachableUrl);
     if (reason) {
       // A frame left out of one that is read keeps its element, which is that frame's own.
       const owner =
@@ -255,6 +267,27 @@ export function framesInsideOrigins(page: PageSessions, allowedOrigins: string[]
     return true;
   });
   return { frames, framesNotRead };
+}
+
+/**
+ * Why a lane does not read a frame whose parent it reads, from the address the frame shows, or
+ * undefined when it reads it: see `framesInsideOrigins`. On Chrome's error page, the address it did
+ * not load (`unreachableUrl`) names the site when a lane stopped it for being outside the allowed
+ * origins.
+ */
+export function whyFrameNotRead(
+  url: string,
+  allowedOrigins: string[],
+  unreachableUrl?: string
+): string | undefined {
+  if (url === CHROME_ERROR_PAGE) {
+    const stopped = unreachableUrl && new URL(unreachableUrl).origin;
+    return stopped && !allowedOrigins.includes(stopped)
+      ? `Its page is from ${stopped}, which is not an allowed origin, so it was stopped; add it to them to check this frame.`
+      : "It shows Chrome's error page: its page did not load, or was stopped.";
+  }
+  if (/^(about|data):/.test(url) || allowedOrigins.includes(new URL(url).origin)) return undefined;
+  return `It shows a page from ${new URL(url).origin}, which is not an allowed origin; add it to them to check this frame.`;
 }
 
 function errorMessage(error: unknown): string {

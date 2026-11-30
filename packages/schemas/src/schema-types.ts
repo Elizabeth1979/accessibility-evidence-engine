@@ -303,6 +303,11 @@ export interface components {
       pageWidth: number;
       pageHeight: number;
     };
+    /** @description A frame whose content a lane did not check, and why: one showing a page outside the allowed origins or Chrome's error page, or one inside such a frame. Its element on the page is still checked. */
+    FrameNotRead: {
+      url: string;
+      reason: string;
+    };
     /** @description The recording of a lane, captioned step by step: the video, its sidecar and its captions. */
     InteractionVideoEvidence: {
       videoFile: string;
@@ -735,6 +740,10 @@ export interface components {
       steps: components["schemas"]["InputComparisonStep"][];
       observation: components["schemas"]["InputComparisonObservation"];
       video: components["schemas"]["InteractionVideoEvidence"];
+      /** @description Navigations that left the allowed origins: each one the lane stopped, and each address a redirect took a frame to, whose content the lane then left unread. */
+      blockedNavigations?: string[];
+      /** @description Frames whose content the lane did not check, and why: one showing a page outside the allowed origins or Chrome's error page. The frame element on the page is still checked. */
+      framesNotRead?: components["schemas"]["FrameNotRead"][];
     };
     /** AEE Pointer and Keyboard Interaction Comparison */
     InputComparisonDocument: {
@@ -936,10 +945,7 @@ export interface components {
       /** @description Pages on the site a press set out for that did not load: Chrome showed its own error page, so the sweep read nothing there and compared the click with the key press by where each set out for. */
       failedNavigations?: components["schemas"]["FailedNavigation"][];
       /** @description Frames whose content the sweep did not check, and why: one showing a page outside the allowed origins or Chrome's error page, one inside such a frame, or one no session could read. The frame element on the page is still swept. */
-      framesNotRead?: {
-        url: string;
-        reason: string;
-      }[];
+      framesNotRead?: components["schemas"]["FrameNotRead"][];
       diagnostics?: string[];
     };
     /** @description A value read from where it is recorded, with where that is; or, when it could not be read, why. Never a guess. */
@@ -1394,6 +1400,10 @@ export interface components {
       startedAt: components["schemas"]["IsoTimestamp"];
       finishedAt: components["schemas"]["IsoTimestamp"];
       steps: components["schemas"]["VirtualScreenReaderLaneStep"][];
+      /** @description Navigations that left the allowed origins: each one the lane stopped, and each address a redirect took a frame to, whose content the reader then left unread. */
+      blockedNavigations?: string[];
+      /** @description Frames whose content the lane did not check, and why: one showing a page outside the allowed origins or Chrome's error page. The reader still says the frame's element and reads on after it. */
+      framesNotRead?: components["schemas"]["FrameNotRead"][];
       transcript?: components["schemas"]["VirtualScreenReaderTranscript"];
       laneFile?: string;
       transcriptJsonFile?: string;
@@ -1496,6 +1506,8 @@ export interface components {
       /** @description The frames this command went into, outermost first. */
       framesEntered?: components["schemas"]["VirtualScreenReaderFrame"][];
       item?: components["schemas"]["VirtualScreenReaderItem"];
+      /** @description When the item is a frame's element and the reader did not read inside the frame, such as one showing a page outside the allowed origins: its page's address and why. */
+      frameNotRead?: components["schemas"]["FrameNotRead"];
       /** @description The element that had DOM focus before the command, in whichever frame holds it. */
       domFocusBefore?: components["schemas"]["VirtualScreenReaderFocus"];
       /** @description The element that had DOM focus after the command, in whichever frame holds it. */
@@ -1562,6 +1574,7 @@ export type FindingSeverity = components["schemas"]["FindingSeverity"];
 export type RunSummary = components["schemas"]["RunSummary"];
 export type JudgmentVerdict = components["schemas"]["JudgmentVerdict"];
 export type ElementLocation = components["schemas"]["ElementLocation"];
+export type FrameNotRead = components["schemas"]["FrameNotRead"];
 export type InteractionVideoEvidence = components["schemas"]["InteractionVideoEvidence"];
 export type ElementMapEntry = components["schemas"]["ElementMapEntry"];
 export type ElementMap = components["schemas"]["ElementMap"];
