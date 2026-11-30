@@ -1995,7 +1995,11 @@ for (const { label, src, shows } of [
       }
       response.writeHead(200, {
         "content-type": "text/html; charset=utf-8",
-        "set-cookie": ["our-cookie=1; Path=/", "our-account-cookie=1; Path=/account"]
+        // Set as a site should: no page script needs them, and a loopback address counts as secure.
+        "set-cookie": [
+          "our-cookie=1; Path=/; HttpOnly; Secure",
+          "our-account-cookie=1; Path=/account; HttpOnly; Secure"
+        ]
       });
       response.write(`<!doctype html><html lang="en"><head><title>Frames</title></head><body><main>
         <h1>Our page</h1>
