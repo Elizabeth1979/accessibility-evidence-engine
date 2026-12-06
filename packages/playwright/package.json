@@ -54,7 +54,7 @@
     "aria-query": "5.3.2",
     "axe-core": "4.14.1",
     "pngjs": "7.0.0",
-    "tabbable": "6.5.0",
+    "tabbable": "6.5.2",
     "tough-cookie": "6.1.0"
   }
 }
