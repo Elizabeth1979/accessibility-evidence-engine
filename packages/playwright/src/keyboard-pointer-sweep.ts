@@ -1,10 +1,13 @@
 import { PNG } from "pngjs";
 
 import { redactUrl } from "@aee/core";
-import type {
-  FailedNavigation,
-  KeyboardPointerSweepLaneFinding,
-  KeyboardPointerSweepLaneTabStop
+import {
+  conceptForAxeRule,
+  remediationEntry,
+  type FailedNavigation,
+  type KeyboardPointerSweepLaneFinding,
+  type KeyboardPointerSweepLaneTabStop,
+  type RemediationEntry
 } from "@aee/schemas";
 
 import {
@@ -77,6 +80,21 @@ export const SWEEP_FINDING_CONCEPTS = {
   "colour-only": "use-of-color",
   "text-in-image": "images-of-text"
 } as const satisfies Record<SweepFindingKind, KeyboardPointerSweepLaneFinding["concept"]>;
+
+/** Whether a finding's rule is one of the sweep's kinds rather than an axe rule. */
+export function isSweepFindingKind(ruleId: string): ruleId is SweepFindingKind {
+  return Object.hasOwn(SWEEP_FINDING_CONCEPTS, ruleId);
+}
+
+/**
+ * The registry concept a finding belongs to, from its rule: a sweep kind's own concept, or the
+ * concept whose detection includes the axe rule. An axe rule the registry does not map has none.
+ */
+export function conceptForFinding(ruleId: string): RemediationEntry | undefined {
+  return isSweepFindingKind(ruleId)
+    ? remediationEntry(SWEEP_FINDING_CONCEPTS[ruleId])
+    : conceptForAxeRule(ruleId);
+}
 
 /** A finding of the sweep, as its lane records it before placing it on the page. */
 export type SweepFinding = Omit<KeyboardPointerSweepLaneFinding, "targetBox" | "screenshot">;

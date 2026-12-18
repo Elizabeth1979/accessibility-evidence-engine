@@ -103,6 +103,14 @@ an alt text that is right in other words from a wrong one, so the good chart des
 run the AI score workflow, and its score prints beside the free model's. Three names make a sanity
 check, not a benchmark.
 
+How often each check is right: `npm run eval` runs `aee run` three times on every test lab case
+(each issue on its own page, and the fixed page) and writes `aee-output/eval/eval.md` and
+`eval.json`. It needs no model and takes about two minutes. Each check family gets its own counts:
+known bugs found, false alarms, undecided, whether each was found at the right element, and whether
+every run gave the same answer. There is no score across families, and a family's rates, with their
+95% interval, wait until it has 20 cases with a bug and 20 without; today every family says
+"insufficient data" ([ADR 0006](docs/adr/0006-checks-are-measured-per-family.md)).
+
 Add `--open` to open the HTML report, or `--ci` to return a nonzero status for a failed, unknown, or
 incomplete result. The runner executes only the virtual-reader commands and pointer/keyboard
 comparisons authored in the YAML; allowed actions remain permissions rather than inferred steps.

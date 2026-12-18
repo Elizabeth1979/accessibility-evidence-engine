@@ -1034,6 +1034,7 @@ test("patternForAxeRule links a mapped rule to its pattern file", () => {
 test("conceptForAxeRule finds the concept that lists the rule as detection", () => {
   assert.equal(conceptForAxeRule("button-name")?.id, "accessible-name");
   assert.equal(conceptForAxeRule("image-alt")?.id, "image-purpose");
+  assert.equal(conceptForAxeRule("color-contrast")?.id, "color-contrast");
   assert.equal(conceptForAxeRule("not-a-mapped-rule"), undefined);
 });
 

@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
-import { SWEEP_FINDING_CONCEPTS } from "@aee/playwright";
+import { isSweepFindingKind, SWEEP_FINDING_CONCEPTS } from "@aee/playwright";
 import { marked, type Tokens } from "marked";
 import { Parser, type CST } from "yaml";
 import {
@@ -59,10 +59,8 @@ export function explain(topic: string): Explanation {
   if (axePattern) {
     return explanation(topic, "axe rule", axePattern, conceptForAxeRule(key));
   }
-  if (Object.hasOwn(SWEEP_FINDING_CONCEPTS, key)) {
-    const concept = remediationEntry(
-      SWEEP_FINDING_CONCEPTS[key as keyof typeof SWEEP_FINDING_CONCEPTS]
-    );
+  if (isSweepFindingKind(key)) {
+    const concept = remediationEntry(SWEEP_FINDING_CONCEPTS[key]);
     return explanation(topic, "AEE finding", concept.patterns[0]!, concept);
   }
   const concept = remediationRegistry.entries.find(({ id }) => id === key);

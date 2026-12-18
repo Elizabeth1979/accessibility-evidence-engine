@@ -34,6 +34,8 @@ import {
   writeObservedPressesLane,
   runVirtualScreenReaderLane,
   SWEEP_FINDING_CONCEPTS,
+  conceptForFinding,
+  isSweepFindingKind,
   type AxeResultNode,
   type AxeResultRule,
   type AxeTarget,
@@ -551,10 +553,6 @@ const SWEEP_FINDING_TEXT: Record<
     advisory: true
   }
 };
-
-function isSweepFindingKind(ruleId: string): ruleId is SweepFindingKind {
-  return Object.hasOwn(SWEEP_FINDING_TEXT, ruleId);
-}
 
 /** Where `aee run` writes its assessments when no `--output` is given, under the working folder. */
 export const DEFAULT_OUTPUT_DIR = "aee-output";
@@ -2815,11 +2813,7 @@ async function addAiSuggestions(
 ): Promise<void> {
   const croppers = new Map<CropStyle, ReturnType<typeof createElementCropper>>();
   for (const finding of report.synthesis.findings) {
-    const specialistId = (
-      isSweepFindingKind(finding.ruleId)
-        ? remediationEntry(SWEEP_FINDING_CONCEPTS[finding.ruleId])
-        : conceptForAxeRule(finding.ruleId)
-    )?.ai.specialistId;
+    const specialistId = conceptForFinding(finding.ruleId)?.ai.specialistId;
     const run = specialistId ? AI_SPECIALISTS[specialistId] : undefined;
     if (!specialistId || !run) continue;
     const crop = croppers.get(run.crop) ?? createElementCropper(run.crop);
