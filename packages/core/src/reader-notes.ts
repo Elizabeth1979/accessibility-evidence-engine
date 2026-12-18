@@ -25,6 +25,21 @@ export function frameNotes(entry: {
   ];
 }
 
+/**
+ * AEE's note for a frame whose element a reader step is on but whose content it did not read, such
+ * as one showing a page outside the allowed origins: the frame, its page's address, and why. The
+ * reader says the element, as a screen reader does before going in; the note says what is missing.
+ */
+export function frameNotReadNotes(entry: {
+  item?: { name?: string; nodePath?: string };
+  frameNotRead?: { url: string; reason: string };
+}): string[] {
+  if (!entry.frameNotRead) return [];
+  const { url, reason } = entry.frameNotRead;
+  const label = entry.item?.name || entry.item?.nodePath || "";
+  return [`AEE: did not read inside frame ${label} at ${url}. ${reason}`];
+}
+
 /** The element a reader step found DOM focus on, as its transcript records it. */
 export interface ReaderFocus {
   /** Its path in the document that holds it. */

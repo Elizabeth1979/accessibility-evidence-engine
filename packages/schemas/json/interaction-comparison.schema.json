@@ -147,7 +147,17 @@
         "driver": { "enum": ["pointer", "keyboard"] },
         "steps": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/step" } },
         "observation": { "$ref": "#/$defs/observation" },
-        "video": { "$ref": "./common.schema.json#/$defs/videoEvidence" }
+        "video": { "$ref": "./common.schema.json#/$defs/videoEvidence" },
+        "blockedNavigations": {
+          "description": "Navigations that left the allowed origins: each one the lane stopped, and each address a redirect took a frame to, whose content the lane then left unread.",
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "framesNotRead": {
+          "description": "Frames whose content the lane did not check, and why: one showing a page outside the allowed origins or Chrome's error page. The frame element on the page is still checked.",
+          "type": "array",
+          "items": { "$ref": "./common.schema.json#/$defs/unreadFrame" }
+        }
       }
     }
   },

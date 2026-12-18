@@ -54,15 +54,7 @@
     "framesNotRead": {
       "description": "Frames whose content the sweep did not check, and why: one showing a page outside the allowed origins or Chrome's error page, one inside such a frame, or one no session could read. The frame element on the page is still swept.",
       "type": "array",
-      "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": ["url", "reason"],
-        "properties": {
-          "url": { "type": "string", "minLength": 1 },
-          "reason": { "type": "string", "minLength": 1 }
-        }
-      }
+      "items": { "$ref": "./common.schema.json#/$defs/unreadFrame" }
     },
     "diagnostics": {
       "type": "array",

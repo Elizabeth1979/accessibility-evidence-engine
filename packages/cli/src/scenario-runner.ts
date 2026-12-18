@@ -76,6 +76,7 @@ import {
   patternLink,
   remediationEntry,
   remediationRegistry,
+  type FrameNotRead,
   type PatternLink,
   type ScenarioReportDocument,
   type SchemaDocuments,
@@ -604,12 +605,7 @@ export async function executeScenario(
           targetUrl: startUrl,
           allowedOrigins
         });
-        diagnostics.push(...lane.diagnostics);
-        for (const url of lane.blockedNavigations) {
-          diagnostics.push(
-            `${startLaneId}: stopped a navigation outside the allowed origins: ${url}`
-          );
-        }
+        diagnostics.push(...lane.diagnostics, ...offSiteNotes(startLaneId, lane));
         await collectPageCheckpointActions(assessmentDir, journey.id, lane, actions, findings);
         return lane.manifestFile;
       });
@@ -638,6 +634,11 @@ export async function executeScenario(
             observe: comparison.observe,
             expected: comparison.expected
           });
+          for (const lane of Object.values(result.lanes)) {
+            diagnostics.push(
+              ...offSiteNotes(inputComparisonLaneId(comparisonId, lane.driver), lane)
+            );
+          }
           await collectInputActions(assessmentDir, journey.id, result, actions, findings);
           return result.manifestFile;
         });
@@ -757,17 +758,12 @@ export async function runPageLanes(
       activateControls: input.activateControls
     });
     collectSweepFindings(journeyId, sweep, findings);
-    for (const url of sweep.blockedNavigations) {
-      diagnostics.push(`${sweepLane}: stopped a navigation outside the allowed origins: ${url}`);
-    }
     for (const { selector, url, reason } of sweep.failedNavigations) {
       diagnostics.push(
         `${sweepLane}: pressing ${selector} set out for ${url}, which did not load (${reason}); nothing there was read`
       );
     }
-    for (const { url, reason } of sweep.framesNotRead) {
-      diagnostics.push(`${sweepLane}: did not check the content of the frame at ${url}. ${reason}`);
-    }
+    diagnostics.push(...offSiteNotes(sweepLane, sweep));
     return sweep.manifestFile;
   });
 
@@ -785,6 +781,7 @@ export async function runPageLanes(
       stopAtEnd: input.stopAtEnd
     });
     readerCommands = reader.steps.map(({ command }) => command);
+    diagnostics.push(...offSiteNotes(readerLane, reader));
     await collectVirtualReaderActions(assessmentDir, journeyId, reader, actions, findings);
     return reader.manifestFile!;
   });
@@ -980,6 +977,25 @@ function collectSweepFindings(
       source: { journeyId, laneId: sweep.laneId }
     });
   }
+}
+
+/**
+ * A lane's notes for each navigation it stopped outside the allowed origins and each frame whose
+ * content it did not check, so the report says what is missing from its evidence.
+ */
+function offSiteNotes(
+  laneId: string,
+  // A record from before a lane listed these has neither.
+  lane: { blockedNavigations?: string[]; framesNotRead?: FrameNotRead[] }
+): string[] {
+  return [
+    ...(lane.blockedNavigations ?? []).map(
+      (url) => `${laneId}: stopped a navigation outside the allowed origins: ${url}`
+    ),
+    ...(lane.framesNotRead ?? []).map(
+      ({ url, reason }) => `${laneId}: did not check the content of the frame at ${url}. ${reason}`
+    )
+  ];
 }
 
 async function collectVirtualReaderActions(

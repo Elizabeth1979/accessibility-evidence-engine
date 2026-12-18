@@ -5,6 +5,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import AxeBuilder from "@axe-core/playwright";
 import axe from "axe-core";
+import { domainMatch } from "tough-cookie";
 import {
   executeRun,
   redactUrl,
@@ -207,22 +208,34 @@ export interface RunAeeOnPageResult {
   reportArtifacts: ReporterArtifact[];
 }
 
-export interface VirtualScreenReaderLanePage extends PlaywrightPageLike, VirtualScreenReaderPage {
+export interface VirtualScreenReaderLanePage
+  extends PlaywrightPageLike, VirtualScreenReaderPage, KeyboardPointerSweepLaneRouter {
   goto(url: string, options?: { waitUntil?: "domcontentloaded" }): Promise<unknown>;
+  /** Every request the page sends, redirects included, which its route handler does not see. */
+  on(event: "request", listener: (request: KeyboardPointerSweepRequest) => void): unknown;
+  off(event: "request", listener: (request: KeyboardPointerSweepRequest) => void): unknown;
 }
 
-export interface VirtualScreenReaderLaneContext<
-  TPage extends VirtualScreenReaderLanePage
-> extends PageOpeningContext<TPage> {
-  newPage(): Promise<TPage>;
-  close(): Promise<void>;
-}
+export type VirtualScreenReaderLaneContext<TPage extends VirtualScreenReaderLanePage> =
+  GuardedLaneContext<TPage>;
 
 /** A browser context that says when a page opens in it, as Playwright's does. */
 export interface PageOpeningContext<TPage extends PlaywrightPageLike> {
   on?(event: "page", listener: (page: TPage) => void): unknown;
   off?(event: "page", listener: (page: TPage) => void): unknown;
 }
+
+/**
+ * A lane's own browser context with the navigation guard set on it: it routes every request, says
+ * when a page opens in it, and reports every request its pages send, redirects included, which its
+ * route handler does not see.
+ */
+export type GuardedLaneContext<TPage extends PlaywrightPageLike> = PageOpeningContext<TPage> &
+  KeyboardPointerSweepLaneRouter & {
+    on(event: "request", listener: (request: KeyboardPointerSweepRequest) => void): unknown;
+    newPage(): Promise<TPage>;
+    close(): Promise<void>;
+  };
 
 export interface VirtualScreenReaderLaneBrowser<TPage extends VirtualScreenReaderLanePage> {
   newContext(options?: LaneBrowserContextOptions): Promise<VirtualScreenReaderLaneContext<TPage>>;
@@ -267,6 +280,16 @@ export type RunVirtualScreenReaderLaneOptions<TPage extends VirtualScreenReaderL
 /** A lane that completed, as `runVirtualScreenReaderLane` returns it: its transcript is there. */
 export interface VirtualScreenReaderLaneResult extends VirtualScreenReaderLaneDocument {
   status: "completed";
+  /**
+   * Navigations that left the allowed origins: each one the lane stopped, and each address a
+   * redirect took a frame to, whose content the reader then left unread.
+   */
+  blockedNavigations: string[];
+  /**
+   * Frames whose content the lane did not check, and why, such as one showing another site. The
+   * reader still says the frame's element and reads on after it.
+   */
+  framesNotRead: UnreadFrame[];
   transcript: VirtualScreenReaderTranscript;
 }
 
@@ -286,11 +309,20 @@ export interface InteractionComparisonPage extends PlaywrightPageLike {
   keyboard: { press(key: string): Promise<void> };
 }
 
-export interface InteractionComparisonContext<
-  TPage extends InteractionComparisonPage
-> extends PageOpeningContext<TPage> {
-  newPage(): Promise<TPage>;
-  close(): Promise<void>;
+export type InteractionComparisonContext<TPage extends InteractionComparisonPage> =
+  GuardedLaneContext<TPage> & {
+    /** Its cookies and each origin's storage, as Playwright's `BrowserContext.storageState` gives them. */
+    storageState(options?: { indexedDB?: boolean }): Promise<StorageState>;
+  };
+
+/**
+ * A context's storage as Playwright's `storageState` gives it: each cookie with the domain it is
+ * sent to, and each origin's localStorage (and IndexedDB, when asked for). Only the fields AEE reads
+ * are named; the rest are kept as they are.
+ */
+export interface StorageState {
+  cookies: Array<{ domain: string } & Record<string, unknown>>;
+  origins: Array<{ origin: string } & Record<string, unknown>>;
 }
 
 export interface InteractionComparisonBrowser<TPage extends InteractionComparisonPage> {
@@ -947,6 +979,10 @@ async function runInputLane<TPage extends InteractionComparisonPage>(
   manifestSupplementalFiles: EvidenceManifestSupplementalFile[]
 ): Promise<InputComparisonLane> {
   const context = await createContext();
+  // Every navigation outside the allowed origins is stopped, or, when a redirect takes a frame
+  // there, recorded; each step's checks and the listening reader then read nothing inside it.
+  const blockedNavigations: string[] = [];
+  const framesNotRead = new Map<string, UnreadFrame>();
   const steps: InputComparisonStep[] = [];
   const videoActions: InteractionVideoActionInput[] = [];
   const videoStartedAt = new Date().toISOString();
@@ -957,6 +993,8 @@ async function runInputLane<TPage extends InteractionComparisonPage>(
   manifestLane.status = "failed";
 
   try {
+    await context.route("**/*", navigationGuard(allowedOrigins, blockedNavigations));
+    context.on("request", redirectsLeaving(allowedOrigins, blockedNavigations));
     const page = await context.newPage();
     pageVideo = page.video?.();
     if (!pageVideo) throw new Error(`Input comparison ${driver} lane did not start video capture.`);
@@ -979,7 +1017,9 @@ async function runInputLane<TPage extends InteractionComparisonPage>(
     // counts what it announced.
     const readerPage =
       driver === "keyboard" ? framedCdpPage(page as typeof page & CdpEnabledPageLike) : undefined;
-    const pressListener = readerPage ? createPortableVirtualScreenReader(readerPage) : undefined;
+    const pressListener = readerPage
+      ? createPortableVirtualScreenReader(readerPage, { allowedOrigins })
+      : undefined;
 
     for (const [index, action] of actions.entries()) {
       const sequence = index + 1;
@@ -1013,6 +1053,7 @@ async function runInputLane<TPage extends InteractionComparisonPage>(
           ])
         ],
         checkpointName: `${driver}:${sequence}:${action.id}`,
+        allowedOrigins,
         interaction: {
           kind: action.kind === "press" ? interactionKindForKey(action.key!) : action.kind,
           input: action.key,
@@ -1037,6 +1078,7 @@ async function runInputLane<TPage extends InteractionComparisonPage>(
         }
       });
       const outcome = readLaneStepOutcome(result, "Input comparison");
+      addFramesNotRead(framesNotRead, outcome.framesNotChecked);
       videoActions.push({
         id: action.id,
         sequence,
@@ -1061,7 +1103,14 @@ async function runInputLane<TPage extends InteractionComparisonPage>(
 
     const observation = await captureInputObservation(page, options.observe);
     manifestLane.status = "completed";
-    laneResult = { driver, steps, observation, video: undefined as never };
+    laneResult = {
+      driver,
+      steps,
+      observation,
+      video: undefined as never,
+      blockedNavigations,
+      framesNotRead: [...framesNotRead.values()]
+    };
   } catch (error) {
     laneError = error;
   } finally {
@@ -1106,12 +1155,16 @@ async function captureInitialStorageState<TPage extends InteractionComparisonPag
 ): Promise<{ storageState: unknown; resolvedUrl: string; contentHash: string }> {
   const context = await browser.newContext();
   try {
+    // A frame pointing straight at another site is stopped, as in the lanes. What the lanes record
+    // is theirs to report; the seed only sets up their start.
+    await context.route("**/*", navigationGuard(allowedOrigins, []));
     const page = await context.newPage();
     await page.goto(targetUrl, { waitUntil: "domcontentloaded" });
     assertAllowedOrigin(page.url(), allowedOrigins, "Input comparison initial-state seed");
-    const storageState = await (
-      context as unknown as { storageState(options?: { indexedDB?: boolean }): Promise<unknown> }
-    ).storageState({ indexedDB: true });
+    const storageState = storageForOrigins(
+      await context.storageState({ indexedDB: true }),
+      allowedOrigins
+    );
     return {
       storageState,
       resolvedUrl: page.url(),
@@ -1120,6 +1173,21 @@ async function captureInitialStorageState<TPage extends InteractionComparisonPag
   } finally {
     await context.close();
   }
+}
+
+/**
+ * The storage a seed page left in its context, kept only for the allowed origins: each cookie a
+ * browser would send to one of them, by RFC 6265 domain-matching (tough-cookie's `domainMatch`,
+ * which ignores the port as browsers do), and the localStorage and IndexedDB of each origin that is
+ * one of them. A frame of another site, or one a redirect takes there, stores its own data in the
+ * seed's context, and the lanes must not start with it.
+ */
+function storageForOrigins(state: StorageState, allowedOrigins: string[]): StorageState {
+  const hosts = allowedOrigins.map((origin) => new URL(origin).hostname);
+  return {
+    cookies: state.cookies.filter(({ domain }) => hosts.some((host) => domainMatch(host, domain))),
+    origins: state.origins.filter(({ origin }) => allowedOrigins.includes(origin))
+  };
 }
 
 function matchesInputExpectation(
@@ -1276,9 +1344,16 @@ export async function runVirtualScreenReaderLane<TPage extends VirtualScreenRead
   };
   const videoActions: InteractionVideoActionInput[] = [];
   const videoStartedAt = new Date().toISOString();
+  // Every navigation outside the allowed origins is stopped, or, when a redirect takes a frame
+  // there, recorded; the reader and each step's checks then read nothing inside that frame.
+  const blockedNavigations: string[] = [];
+  const guard = navigationGuard(allowedOrigins, blockedNavigations);
+  const redirects = redirectsLeaving(allowedOrigins, blockedNavigations);
+  const framesNotRead = new Map<string, UnreadFrame>();
 
   await mkdir(laneOutputDir, { recursive: true });
   let browserContext: VirtualScreenReaderLaneContext<TPage> | undefined;
+  let guardedPage: TPage | undefined;
   let pageVideo: PlaywrightVideoLike | null | undefined;
   let transcript: VirtualScreenReaderTranscript | undefined;
   let otherRecordingsDeleted: (() => Promise<void>) | undefined;
@@ -1291,16 +1366,22 @@ export async function runVirtualScreenReaderLane<TPage extends VirtualScreenRead
       browserContext = await options.browser.newContext({
         recordVideo: { dir: laneOutputDir, size: LANE_VIDEO_SIZE }
       });
+      await browserContext.route("**/*", guard);
+      browserContext.on("request", redirects);
       page = await browserContext.newPage();
       pageVideo = page.video?.();
       if (!pageVideo) throw new Error("Virtual screen-reader lane did not start video capture.");
       otherRecordingsDeleted = recordLanePageOnly(browserContext, page);
     } else {
       page = options.page;
+      // The guard hands every other request on, to the test's own routes.
+      await page.route("**/*", guard);
+      page.on("request", redirects);
+      guardedPage = page;
     }
     await page.goto(options.targetUrl, { waitUntil: "domcontentloaded" });
     assertAllowedOrigin(page.url(), allowedOrigins);
-    const reader = createPortableVirtualScreenReader(page);
+    const reader = createPortableVirtualScreenReader(page, { allowedOrigins });
     // A reader command never changes the page, so its steps reuse one capture while it stays as it
     // was.
     const laneCaptures = createLaneCaptures();
@@ -1332,6 +1413,7 @@ export async function runVirtualScreenReaderLane<TPage extends VirtualScreenRead
         observers: observerIds,
         judges: judgeIds,
         checkpointName: `${laneId}:${sequence}:${command}`,
+        allowedOrigins,
         // The portable reader never focuses, clicks, types or dispatches events.
         interactionReadsOnly: true,
         laneCaptures,
@@ -1356,6 +1438,7 @@ export async function runVirtualScreenReaderLane<TPage extends VirtualScreenRead
         throw new Error(`Virtual screen-reader command ${command} produced no transcript entry.`);
       }
       const outcome = readLaneStepOutcome(result);
+      addFramesNotRead(framesNotRead, outcome.framesNotChecked);
       videoActions.push({
         id: `command-${sequence}-${command}`,
         sequence,
@@ -1391,6 +1474,10 @@ export async function runVirtualScreenReaderLane<TPage extends VirtualScreenRead
   } catch (error) {
     runError = error;
   } finally {
+    if (guardedPage) {
+      guardedPage.off("request", redirects);
+      await guardedPage.unroute("**/*", guard);
+    }
     await browserContext?.close();
     await otherRecordingsDeleted?.();
   }
@@ -1436,6 +1523,8 @@ export async function runVirtualScreenReaderLane<TPage extends VirtualScreenRead
       startedAt,
       finishedAt,
       steps,
+      blockedNavigations,
+      framesNotRead: [...framesNotRead.values()],
       laneFile,
       manifestFile,
       ...(video ? { video } : {}),
@@ -1476,6 +1565,8 @@ export async function runVirtualScreenReaderLane<TPage extends VirtualScreenRead
     startedAt,
     finishedAt,
     steps,
+    blockedNavigations,
+    framesNotRead: [...framesNotRead.values()],
     transcript,
     laneFile,
     transcriptJsonFile,
@@ -2136,6 +2227,16 @@ export async function runKeyboardPointerSweepLane<TPage extends KeyboardPointerS
     manifestFile,
     ...(video ? { video } : {})
   };
+}
+
+/** Adds each frame a step's checks left out to a lane's list, once per address and reason. */
+function addFramesNotRead(
+  framesNotRead: Map<string, UnreadFrame>,
+  framesNotChecked: FrameNotChecked[]
+): void {
+  for (const { url, reason } of framesNotChecked) {
+    framesNotRead.set(`${url}\u0000${reason}`, { url, reason });
+  }
 }
 
 function readLaneStepOutcome(

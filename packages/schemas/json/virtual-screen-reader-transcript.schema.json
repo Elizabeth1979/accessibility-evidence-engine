@@ -229,6 +229,10 @@
           "items": { "$ref": "#/$defs/frame" }
         },
         "item": { "$ref": "#/$defs/item" },
+        "frameNotRead": {
+          "description": "When the item is a frame's element and the reader did not read inside the frame, such as one showing a page outside the allowed origins: its page's address and why.",
+          "$ref": "./common.schema.json#/$defs/unreadFrame"
+        },
         "domFocusBefore": {
           "description": "The element that had DOM focus before the command, in whichever frame holds it.",
           "$ref": "#/$defs/focus"

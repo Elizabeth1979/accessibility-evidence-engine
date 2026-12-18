@@ -3,6 +3,7 @@ import path from "node:path";
 
 import {
   focusPlace,
+  frameNotReadNotes,
   frameNotes,
   READER_NOTES_LEGEND,
   readerFocusOf,
@@ -1221,10 +1222,22 @@ function renderVirtualScreenReaderTranscript(transcript: Record<string, unknown>
       lines.push(
         `   DOM focus: ${focusBefore} -> ${focusAfter}; moved: ${entry.focusMoved === true ? "yes" : "no"}`
       );
+      lines.push(...frameNotReadNotes(readFrameNotRead(entry)));
     }
   }
 
   return `${lines.join("\n")}\n`;
+}
+
+function readFrameNotRead(entry: Record<string, unknown>): Parameters<typeof frameNotReadNotes>[0] {
+  const item = isRecord(entry.item) ? entry.item : {};
+  const unread = isRecord(entry.frameNotRead) ? entry.frameNotRead : undefined;
+  const url = readString(unread?.url);
+  const reason = readString(unread?.reason);
+  return {
+    item: { name: readString(item.name), nodePath: readString(item.nodePath) },
+    ...(url && reason ? { frameNotRead: { url, reason } } : {})
+  };
 }
 
 function readFrameCrossings(value: unknown): ReaderFrameCrossing[] {

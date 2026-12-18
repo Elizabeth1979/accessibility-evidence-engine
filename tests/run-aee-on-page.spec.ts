@@ -1332,6 +1332,183 @@ test("virtual-reader lane blocks a redirect outside the approved origin and clos
   }
 });
 
+// localhost is another site than 127.0.0.1, so Chrome renders the other site's frame in a process
+// of its own, which the reader would otherwise read through that process's session.
+for (const { label, src, shows } of [
+  { label: "a redirect takes", src: "/away", shows: true },
+  // The lane stops this one, so Chrome shows its error page in the frame instead.
+  { label: "points straight", src: undefined, shows: false }
+]) {
+  test(`virtual-reader lane reads nothing in a frame ${label} outside the allowed origins, says its name and reads on`, async ({
+    browser
+  }, testInfo) => {
+    const elsewhere = await startHtmlServer((_request, response) => {
+      response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      response.end(`<!doctype html><html lang="en"><head><title>Elsewhere</title></head>
+        <body style="margin:0;background:rgb(0,255,0)"><h1>Another site's heading</h1><p>Another site's text.</p>
+        <button type="button">Another site's button</button></body></html>`);
+    });
+    const elsewhereOrigin = elsewhere.origin.replace("127.0.0.1", "localhost");
+    const elsewhereUrl = `${elsewhereOrigin}/`;
+    const reason = shows
+      ? `It shows a page from ${elsewhereOrigin}, which is not an allowed origin; add it to them to check this frame.`
+      : `Its page is from ${elsewhereOrigin}, which is not an allowed origin, so it was stopped; add it to them to check this frame.`;
+    const site = await startHtmlServer((request, response) => {
+      if (request.url === "/away") {
+        response.writeHead(302, { location: elsewhereUrl });
+        response.end();
+        return;
+      }
+      response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      response.end(
+        request.url === "/panel"
+          ? `<!doctype html><html lang="en"><head><title>Panel</title></head><body><h2>Our own panel</h2></body></html>`
+          : `<!doctype html><html lang="en"><head><title>Frames</title></head><body><main>
+            <h1>Our page</h1>
+            <iframe title="Our panel" src="/panel"></iframe>
+            <iframe title="Embedded" src="${src ?? elsewhereUrl}"></iframe>
+            <p>After the frames</p></main></body></html>`
+      );
+    });
+    const outputDir = testInfo.outputPath("outside-frame-reader-lanes");
+    const laneDir = path.join(outputDir, "reader-outside-frame");
+
+    try {
+      const lane = await runVirtualScreenReaderLane({
+        browser,
+        projectRoot: process.cwd(),
+        outputDir,
+        laneId: "reader-outside-frame",
+        targetUrl: `${site.origin}/`,
+        allowedOrigins: [site.origin],
+        commands: ["start", ...Array<"next-item">(8).fill("next-item")]
+      });
+
+      expect(lane.status).toBe("completed");
+      expect(lane.blockedNavigations).toEqual([elsewhereUrl]);
+      expect(lane.framesNotRead).toEqual([{ url: elsewhereUrl, reason }]);
+      // The reader reads its own frame, says the other frame's name, and reads on after it.
+      const spoken = lane.transcript.entries.map(({ announcement }) => announcement);
+      expect(spoken).toContain("heading, Our own panel, level 2");
+      expect(spoken).toContain("After the frames");
+      const atFrame = lane.transcript.entries.find(({ announcement }) =>
+        announcement.includes("Embedded")
+      );
+      expect(atFrame?.frameNotRead).toEqual({ url: elsewhereUrl, reason });
+      const note = `AEE: did not read inside frame Embedded at ${elsewhereUrl}. ${reason}`;
+      expect(await readFile(lane.transcriptTextFile!, "utf8")).toContain(note);
+      // The command's own run says it too, in its transcript evidence.
+      const atFrameStep = lane.steps.find(({ entry }) => entry.sequence === atFrame!.sequence)!;
+      const stepTranscript = atFrameStep.artifactFiles.find((file) =>
+        file.endsWith("virtual-screen-reader-transcript-text-after.txt")
+      );
+      expect(await readFile(stepTranscript!, "utf8")).toContain(note);
+      // Nothing the other site's page holds is kept anywhere in the lane's evidence or reports.
+      for (const file of await readdir(laneDir, { recursive: true })) {
+        if (!/\.(json|txt|html|md|vtt)$/.test(file)) continue;
+        expect(await readFile(path.join(laneDir, file), "utf8"), file).not.toContain(
+          "Another site"
+        );
+      }
+      // Each step's report says axe did not check the frame, so the page is not reported as passing.
+      const report = JSON.parse(
+        await readFile(
+          lane.steps[0]!.reporterFiles.find((file) => file.endsWith(".json"))!,
+          "utf8"
+        )
+      ) as JsonReport;
+      expect(report.judgments).toContainEqual(
+        expect.objectContaining({
+          judgeId: "axe",
+          verdict: "unknown",
+          summary: expect.stringContaining(
+            `axe did not check the frame “Embedded” at ${elsewhereUrl}. ${reason}`
+          )
+        })
+      );
+      // Every step's screenshots cover the frame, so none of the other site's page is in them.
+      for (const file of lane.steps.flatMap(({ artifactFiles }) => artifactFiles)) {
+        if (!file.endsWith(".png")) continue;
+        const { data } = PNG.sync.read(await readFile(file));
+        const green = data.findIndex(
+          (_value, at) =>
+            at % 4 === 0 && data[at] === 0 && data[at + 1] === 255 && data[at + 2] === 0
+        );
+        expect(green, file).toBe(-1);
+      }
+    } finally {
+      await site.close();
+      await elsewhere.close();
+    }
+  });
+}
+
+test("a scenario's report says the reader lane did not check a frame a redirect takes outside the allowed origins", async ({
+  browser
+}, testInfo) => {
+  const elsewhere = await startHtmlServer((_request, response) => {
+    response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    response.end(`<!doctype html><html lang="en"><head><title>Elsewhere</title></head>
+      <body><h1>Another site's heading</h1></body></html>`);
+  });
+  const elsewhereOrigin = elsewhere.origin.replace("127.0.0.1", "localhost");
+  const elsewhereUrl = `${elsewhereOrigin}/`;
+  const site = await startHtmlServer((request, response) => {
+    if (request.url === "/away") {
+      response.writeHead(302, { location: elsewhereUrl });
+      response.end();
+      return;
+    }
+    response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    response.end(`<!doctype html><html lang="en"><head><title>Frames</title></head><body><main>
+      <h1>Our page</h1><iframe title="Embedded" src="/away"></iframe></main></body></html>`);
+  });
+  const scenarioYaml = `schemaVersion: 0.1.0
+id: reader-outside-frame
+target:
+  url: ${site.origin}/
+  allowedOrigins:
+    - ${site.origin}
+standard:
+  name: WCAG
+  version: "2.2"
+  levels: [A, AA]
+profile: core
+goal: Read the page.
+journeys:
+  - id: read-page
+    name: Read page
+    goal: Read the page and its frame.
+    startPath: /
+    allowedActions: [navigate]
+    forbiddenActions: [submit]
+    virtualScreenReaderCommands: [start, next-item, next-item]
+privacy:
+  storage: local
+  remoteUpload: forbidden
+  sharingReviewRequired: true
+approval:
+  required: true
+`;
+
+  try {
+    const result = await runApprovedScenario(browser, scenarioYaml, testInfo);
+    const report = JSON.parse(await readFile(result.reportFiles.json, "utf8")) as {
+      diagnostics: string[];
+    };
+
+    expect(report.diagnostics).toEqual(
+      expect.arrayContaining([
+        `read-page-virtual-reader: stopped a navigation outside the allowed origins: ${elsewhereUrl}`,
+        `read-page-virtual-reader: did not check the content of the frame at ${elsewhereUrl}. It shows a page from ${elsewhereOrigin}, which is not an allowed origin; add it to them to check this frame.`
+      ])
+    );
+  } finally {
+    await site.close();
+    await elsewhere.close();
+  }
+});
+
 test("start-page lane records a redirect outside the approved origin as blocked and closes its context", async ({
   browser
 }, testInfo) => {
@@ -1650,6 +1827,327 @@ test("input comparison recaptures focus and Enter as separate keyboard actions",
     );
   } finally {
     await fixtureServer.close();
+  }
+});
+
+// localhost is another site than 127.0.0.1, so Chrome renders the other site's frame in a process
+// of its own, which each step's checks and the keyboard lane's listening reader would otherwise
+// read through that process's session.
+for (const { label, src, shows } of [
+  { label: "a redirect takes", src: "/away", shows: true },
+  // The lane stops this one, so Chrome shows its error page in the frame instead.
+  { label: "points straight", src: undefined, shows: false }
+]) {
+  test(`input comparison reads nothing in a frame ${label} outside the allowed origins and lists it as not checked`, async ({
+    browser
+  }, testInfo) => {
+    // Its status message changes all the time, so a reader listening through a key press hears it.
+    const elsewhere = await startHtmlServer((_request, response) => {
+      response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      response.end(`<!doctype html><html lang="en"><head><title>Elsewhere</title></head>
+        <body style="margin:0;background:rgb(0,255,0)"><h1>Another site's heading</h1>
+        <p role="status" id="news">Another site's status</p>
+        <script>let count = 0; setInterval(() => {
+          document.querySelector("#news").textContent = "Another site's status " + ++count;
+        }, 50);</script></body></html>`);
+    });
+    const elsewhereOrigin = elsewhere.origin.replace("127.0.0.1", "localhost");
+    const elsewhereUrl = `${elsewhereOrigin}/`;
+    const reason = shows
+      ? `It shows a page from ${elsewhereOrigin}, which is not an allowed origin; add it to them to check this frame.`
+      : `Its page is from ${elsewhereOrigin}, which is not an allowed origin, so it was stopped; add it to them to check this frame.`;
+    const site = await startHtmlServer((request, response) => {
+      if (request.url === "/away") {
+        response.writeHead(302, { location: elsewhereUrl });
+        response.end();
+        return;
+      }
+      response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      response.end(`<!doctype html><html lang="en"><head><title>Frames</title></head><body><main>
+        <h1>Our page</h1>
+        <button id="open" type="button">Open details</button>
+        <p id="result" role="status">Closed</p>
+        <iframe title="Embedded" src="${src ?? elsewhereUrl}"></iframe>
+        <script>document.querySelector("#open").addEventListener("click", () => {
+          document.querySelector("#result").textContent = "Open";
+        });</script></main></body></html>`);
+    });
+    const outputDir = testInfo.outputPath("outside-frame-input-comparisons");
+    const comparisonDir = path.join(outputDir, "outside-frame-comparison");
+
+    try {
+      const comparison = await runInputComparison({
+        browser,
+        projectRoot: process.cwd(),
+        outputDir,
+        comparisonId: "outside-frame-comparison",
+        name: "Details open with click and Enter beside another site's frame",
+        targetUrl: `${site.origin}/`,
+        allowedOrigins: [site.origin],
+        pointerActions: [
+          { id: "click-open", kind: "click", target: { role: "button", name: "Open details" } }
+        ],
+        keyboardActions: [
+          { id: "focus-open", kind: "focus", target: { role: "button", name: "Open details" } },
+          { id: "press-enter", kind: "press", key: "Enter" }
+        ],
+        observe: { target: { selector: "#result" }, text: true },
+        expected: { text: "Open" }
+      });
+
+      expect(comparison.status).toBe("completed");
+      expect(comparison.equivalence.verdict).toBe("pass");
+      for (const lane of Object.values(comparison.lanes)) {
+        expect(lane.blockedNavigations, lane.driver).toEqual([elsewhereUrl]);
+        expect(lane.framesNotRead, lane.driver).toEqual([{ url: elsewhereUrl, reason }]);
+        // Each step's report says axe did not check the frame, so the page is not reported as passing.
+        for (const step of lane.steps) {
+          const report = JSON.parse(
+            await readFile(
+              step.reporterFiles.find((file) => file.endsWith(".json"))!,
+              "utf8"
+            )
+          ) as JsonReport;
+          expect(report.judgments).toContainEqual(
+            expect.objectContaining({
+              judgeId: "axe",
+              verdict: "unknown",
+              summary: expect.stringContaining(
+                `axe did not check the frame “Embedded” at ${elsewhereUrl}. ${reason}`
+              )
+            })
+          );
+        }
+      }
+      // Nothing the other site's page holds is kept anywhere in either lane's evidence or reports,
+      // the keyboard lane's listening reader included.
+      for (const file of await readdir(comparisonDir, { recursive: true })) {
+        if (!/\.(json|txt|html|md|vtt)$/.test(file)) continue;
+        expect(await readFile(path.join(comparisonDir, file), "utf8"), file).not.toContain(
+          "Another site"
+        );
+      }
+      // Every step's screenshots cover the frame, so none of the other site's page is in them.
+      const screenshots = Object.values(comparison.lanes)
+        .flatMap(({ steps }) => steps.flatMap(({ artifactFiles }) => artifactFiles))
+        .filter((file) => file.endsWith(".png"));
+      expect(screenshots.length).toBeGreaterThan(0);
+      for (const file of screenshots) {
+        const { data } = PNG.sync.read(await readFile(file));
+        const green = data.findIndex(
+          (_value, at) =>
+            at % 4 === 0 && data[at] === 0 && data[at + 1] === 255 && data[at + 2] === 0
+        );
+        expect(green, file).toBe(-1);
+      }
+    } finally {
+      await site.close();
+      await elsewhere.close();
+    }
+  });
+
+  test(`input comparison starts neither lane with what a frame ${label} outside the allowed origins stored`, async ({
+    browser
+  }, testInfo) => {
+    // Each time the other site's page loads, it stores a cookie, a localStorage entry and an
+    // IndexedDB database, reports what it found already stored, and only then finishes loading.
+    const foundOnLoad: string[] = [];
+    let finishElsewherePage = () => {};
+    const elsewhere = await startHtmlServer((request, response) => {
+      if (request.url?.startsWith("/stored")) {
+        foundOnLoad.push(new URL(request.url, "http://localhost").searchParams.get("found")!);
+        response.writeHead(204);
+        response.end();
+        finishElsewherePage();
+        return;
+      }
+      response.writeHead(200, {
+        "content-type": "text/html; charset=utf-8",
+        "set-cookie": "elsewhere-cookie=1; Path=/; SameSite=None; Secure"
+      });
+      response.write(`<!doctype html><html lang="en"><head><title>Elsewhere</title></head>
+        <body><h1>Another site's heading</h1><script>
+          const found = [document.cookie, localStorage.getItem("elsewhere-key")].join("|");
+          localStorage.setItem("elsewhere-key", "elsewhere-value");
+          document.cookie = "elsewhere-script-cookie=1; Path=/; SameSite=None; Secure";
+          const opening = indexedDB.open("elsewhere-db");
+          opening.onupgradeneeded = () => opening.result.createObjectStore("elsewhere-store");
+          opening.onsuccess = () => fetch("/stored?found=" + encodeURIComponent(found));
+        </script>`);
+      finishElsewherePage = () => response.end("</body></html>");
+    });
+    const elsewhereOrigin = elsewhere.origin.replace("127.0.0.1", "localhost");
+    const elsewhereUrl = `${elsewhereOrigin}/`;
+    // Our own page's storage, a cookie for one path included, is kept for both lanes. The page
+    // finishes loading only once its frame has, so the seed saves its state after the frame stored.
+    let finishOurPage = () => {};
+    const site = await startHtmlServer((request, response) => {
+      if (request.url === "/away") {
+        response.writeHead(302, { location: elsewhereUrl });
+        response.end();
+        return;
+      }
+      if (request.url === "/frame-loaded") {
+        response.writeHead(204);
+        response.end();
+        finishOurPage();
+        return;
+      }
+      response.writeHead(200, {
+        "content-type": "text/html; charset=utf-8",
+        // Set as a site should: no page script needs them, and a loopback address counts as secure.
+        "set-cookie": [
+          "our-cookie=1; Path=/; HttpOnly; Secure",
+          "our-account-cookie=1; Path=/account; HttpOnly; Secure"
+        ]
+      });
+      response.write(`<!doctype html><html lang="en"><head><title>Frames</title></head><body><main>
+        <h1>Our page</h1>
+        <button id="open" type="button">Open details</button>
+        <p id="result" role="status">Closed</p>
+        <iframe title="Embedded" src="${src ?? elsewhereUrl}"></iframe>
+        <script>localStorage.setItem("our-key", "our-value");
+        document.querySelector("iframe").onload = () => fetch("/frame-loaded");
+        document.querySelector("#open").addEventListener("click", () => {
+          document.querySelector("#result").textContent = "Open";
+        });</script></main>`);
+      finishOurPage = () => response.end("</body></html>");
+    });
+    // The state the lanes start from, as each lane's context receives it.
+    const laneStartStates: Awaited<
+      ReturnType<Awaited<ReturnType<Browser["newContext"]>>["storageState"]>
+    >[] = [];
+    const recordingBrowser = {
+      newContext: (options?: Parameters<Browser["newContext"]>[0]) => {
+        if (options?.recordVideo) laneStartStates.push(options.storageState as never);
+        return browser.newContext(options);
+      }
+    };
+
+    try {
+      const comparison = await runInputComparison({
+        browser: recordingBrowser,
+        projectRoot: process.cwd(),
+        outputDir: testInfo.outputPath("outside-frame-storage-comparisons"),
+        comparisonId: "outside-frame-storage-comparison",
+        name: "Details open with click and Enter beside another site's frame that stores data",
+        targetUrl: `${site.origin}/`,
+        allowedOrigins: [site.origin],
+        pointerActions: [
+          { id: "click-open", kind: "click", target: { role: "button", name: "Open details" } }
+        ],
+        keyboardActions: [
+          { id: "focus-open", kind: "focus", target: { role: "button", name: "Open details" } },
+          { id: "press-enter", kind: "press", key: "Enter" }
+        ],
+        observe: { target: { selector: "#result" }, text: true },
+        expected: { text: "Open" }
+      });
+
+      expect(comparison.status).toBe("completed");
+      expect(laneStartStates).toHaveLength(2);
+      for (const state of laneStartStates) {
+        expect(state.cookies.map(({ name, path }) => `${name} ${path}`).sort()).toEqual([
+          "our-account-cookie /account",
+          "our-cookie /"
+        ]);
+        expect(state.origins).toEqual([
+          expect.objectContaining({
+            origin: site.origin,
+            localStorage: [{ name: "our-key", value: "our-value" }]
+          })
+        ]);
+      }
+      // The seed loads the other site's page once when a redirect takes the frame there, and each
+      // lane again. Every time, that page finds only the cookie its own response has just set:
+      // neither its script's cookie nor its localStorage entry from an earlier load.
+      expect(foundOnLoad).toEqual(shows ? Array(3).fill("elsewhere-cookie=1|") : []);
+    } finally {
+      await site.close();
+      await elsewhere.close();
+    }
+  });
+}
+
+test("a scenario's report says each input-comparison lane did not check a frame a redirect takes outside the allowed origins", async ({
+  browser
+}, testInfo) => {
+  const elsewhere = await startHtmlServer((_request, response) => {
+    response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    response.end(`<!doctype html><html lang="en"><head><title>Elsewhere</title></head>
+      <body><h1>Another site's heading</h1></body></html>`);
+  });
+  const elsewhereOrigin = elsewhere.origin.replace("127.0.0.1", "localhost");
+  const elsewhereUrl = `${elsewhereOrigin}/`;
+  const site = await startHtmlServer((request, response) => {
+    if (request.url === "/away") {
+      response.writeHead(302, { location: elsewhereUrl });
+      response.end();
+      return;
+    }
+    response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    response.end(`<!doctype html><html lang="en"><head><title>Frames</title></head><body><main>
+      <h1>Our page</h1><button type="button">Show details</button>
+      <iframe title="Embedded" src="/away"></iframe></main></body></html>`);
+  });
+  const scenarioYaml = `schemaVersion: 0.1.0
+id: comparison-outside-frame
+target:
+  url: ${site.origin}/
+  allowedOrigins:
+    - ${site.origin}
+standard:
+  name: WCAG
+  version: "2.2"
+  levels: [A, AA]
+profile: core
+goal: Compare pointer and keyboard.
+journeys:
+  - id: show-details
+    name: Show details
+    goal: Reach the details button with pointer and keyboard.
+    startPath: /
+    allowedActions: [navigate, hover, focus]
+    forbiddenActions: [submit]
+    interactionComparisons:
+      - id: hover-focus
+        name: Show details with pointer and keyboard
+        pointerActions:
+          - id: hover-show-details
+            kind: hover
+            target: { role: button, name: Show details }
+        keyboardActions:
+          - id: focus-show-details
+            kind: focus
+            target: { role: button, name: Show details }
+        observe:
+          target: { role: button, name: Show details }
+          visible: true
+privacy:
+  storage: local
+  remoteUpload: forbidden
+  sharingReviewRequired: true
+approval:
+  required: true
+`;
+
+  try {
+    const result = await runApprovedScenario(browser, scenarioYaml, testInfo);
+    const report = JSON.parse(await readFile(result.reportFiles.json, "utf8")) as {
+      diagnostics: string[];
+    };
+
+    expect(report.diagnostics).toEqual(
+      expect.arrayContaining(
+        ["pointer", "keyboard"].flatMap((driver) => [
+          `show-details-hover-focus-${driver}: stopped a navigation outside the allowed origins: ${elsewhereUrl}`,
+          `show-details-hover-focus-${driver}: did not check the content of the frame at ${elsewhereUrl}. It shows a page from ${elsewhereOrigin}, which is not an allowed origin; add it to them to check this frame.`
+        ])
+      )
+    );
+  } finally {
+    await site.close();
+    await elsewhere.close();
   }
 });
 
