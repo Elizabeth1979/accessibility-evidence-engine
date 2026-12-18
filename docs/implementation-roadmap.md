@@ -1,7 +1,8 @@
 # Implementation Roadmap
 
-This roadmap turns the evidence architecture into incremental, testable releases. Status reflects
-the repository at the time this document was written.
+This roadmap turns the evidence architecture into incremental, testable releases. It holds the
+engine's design targets; the steps that build them, and which are done, are in
+[the master plan](MASTER-PLAN.md).
 
 ## Milestone 1 — Evidence foundation (implemented for authored Core scenarios)
 
@@ -39,7 +40,10 @@ axe, transcript, and video evidence without active-driver interference.
 Exit test: a missing button name is found by axe, worded contextually by a specialist, applied in
 isolation, and deterministically verified with visual/DOM/AOM/screen-reader agreement.
 
-## Milestone 4 — Optional AT fidelity (planned)
+## Milestone 4 — Optional AT fidelity (built except its exit test)
+
+VoiceOver and NVDA run through Guidepup (master plan 10.8), each result records how it ran (12.3),
+and `npm run readers:compare` sets them beside the portable lane. The exit test is master plan 12.1.
 
 - Run VoiceOver and NVDA in separate OS-specific workers through Guidepup and its Playwright integration, `@guidepup/playwright`, where supported (see the master plan's decisions log).
 - Preserve command and transcript evidence with OS, browser, AT, locale, and voice metadata.
@@ -49,6 +53,8 @@ Exit test: unsupported AT environments remain explicit and never block the defau
 unless policy requires the AT-fidelity tier.
 
 ## Milestone 5 — Auditable learning loop (planned)
+
+Builds on master plan 11.6, which scores each specialist in the same runner as the judges.
 
 - Add immutable AI evaluation, correction, fix-verification, and evaluator-release schemas.
 - Support reviewer dispositions, reason codes, sanitization, consent, case fingerprints, and
