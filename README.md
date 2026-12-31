@@ -111,6 +111,15 @@ every run gave the same answer. There is no score across families, and a family'
 95% interval, wait until it has 20 cases with a bug and 20 without; today every family says
 "insufficient data" ([ADR 0006](docs/adr/0006-checks-are-measured-per-family.md)).
 
+The eval then compares every case with `tests/__snapshots__/lab-eval.baseline.json`, the answers AEE
+gives today, and fails when one changed, naming the case, its check family, and the answer before
+and after. CI does the same on every pull request that touches a check, the lab or a dependency. When
+a change is meant, a better answer included, accept it and commit the file with it:
+
+```bash
+npm run eval -- --update-snapshots
+```
+
 Add `--open` to open the HTML report, or `--ci` to return a nonzero status for a failed, unknown, or
 incomplete result. The runner executes only the virtual-reader commands and pointer/keyboard
 comparisons authored in the YAML; allowed actions remain permissions rather than inferred steps.
