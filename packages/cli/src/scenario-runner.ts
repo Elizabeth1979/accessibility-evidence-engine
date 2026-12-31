@@ -827,6 +827,8 @@ export async function finishAssessment(input: {
   await writeFile(planFile, JSON.stringify(plan, null, 2), "utf8");
   const childEvidence = await loadChildEvidence(assessmentDir, childManifestFiles);
   const consolidatedFindings = deduplicateFindings(input.findings);
+  // Read once: the verdict and the report's rows both go by what was actually read.
+  const axeReports = await loadAxeReportViews(childEvidence, assessmentDir);
   const report = createIntegratedReport({
     assessmentId,
     scenario,
@@ -837,6 +839,7 @@ export async function finishAssessment(input: {
     actions: input.actions,
     findings: consolidatedFindings,
     artifacts: childEvidence.artifacts,
+    axeReports,
     completedLanes: childEvidence.completedLanes,
     missingArtifacts: childEvidence.missingArtifacts,
     failedArtifacts: childEvidence.failedArtifacts,
@@ -878,7 +881,7 @@ export async function finishAssessment(input: {
   if (report.completeness.status === "incomplete" && report.verdict === "pass") {
     report.verdict = "unknown";
   }
-  await writeIntegratedReport(report, reportFiles, assessmentDir, aiSuggester);
+  await writeIntegratedReport(report, axeReports, reportFiles, assessmentDir, aiSuggester);
   const written = await aggregate.write();
 
   return {
@@ -1157,6 +1160,7 @@ function createIntegratedReport(input: {
   actions: ScenarioActionReport[];
   findings: Array<Record<string, unknown>>;
   artifacts: EvidenceManifestArtifact[];
+  axeReports: AxeReportView[];
   completedLanes: number;
   missingArtifacts: number;
   failedArtifacts: number;
@@ -1175,8 +1179,8 @@ function createIntegratedReport(input: {
   const sweepFailed = input.findings.some(
     (finding) => isSweepFindingKind(String(finding.ruleId)) && !isAdvisoryFinding(finding)
   );
-  // A run with no axe result checked no rules, so nothing in it can pass.
-  const rulesRan = input.artifacts.some(({ kind }) => kind === "axe-result");
+  // A run with no axe result it could read checked no rules, so nothing in it can pass.
+  const rulesRan = input.axeReports.some(({ readError }) => !readError);
   const verdict =
     failed > 0 || sweepFailed ? "fail" : !complete || unknown > 0 || !rulesRan ? "unknown" : "pass";
   const report: ScenarioIntegratedReport = {
@@ -1276,20 +1280,21 @@ function emptyScenarioSynthesis(): ScenarioSynthesis {
 
 async function writeIntegratedReport(
   report: ScenarioIntegratedReport,
+  axeReports: AxeReportView[],
   files: ReportFiles,
   rootDir: string,
   aiSuggester: AiSuggester
 ): Promise<void> {
-  const [transcripts, actionReports, axeReports, comparisons, sweeps, screens, elementMaps] =
-    await Promise.all([
+  const [transcripts, actionReports, comparisons, sweeps, screens, elementMaps] = await Promise.all(
+    [
       loadReaderTranscriptViews(report, rootDir),
       loadActionReportViews(report, rootDir),
-      loadAxeReportViews(report, rootDir),
       loadInputComparisonViews(report, rootDir),
       loadSweepViews(report, rootDir),
       loadScreenViews(report, rootDir),
       loadElementMapViews(report, rootDir)
-    ]);
+    ]
+  );
   const views = {
     transcripts,
     actionReports,
@@ -1681,7 +1686,7 @@ async function loadActionReportViews(
 }
 
 async function loadAxeReportViews(
-  report: ScenarioIntegratedReport,
+  report: Pick<ScenarioIntegratedReport, "artifacts">,
   rootDir: string
 ): Promise<AxeReportView[]> {
   const artifacts = report.artifacts.filter(

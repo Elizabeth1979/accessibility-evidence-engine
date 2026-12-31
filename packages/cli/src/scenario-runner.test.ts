@@ -1468,8 +1468,11 @@ test("an axe result with a missing or wrong-typed field is not read, named by fi
   assert.doesNotMatch(html, /<span class="badge pass">0 violations<\/span>/);
   // The rows that read axe's results say they could not, never that nothing failed.
   const report = JSON.parse(await readFile(result.reportFiles.json, "utf8")) as {
+    verdict: string;
     synthesis: { status: Array<{ id: string; verdict: string; detail: string }> };
   };
+  // No axe result was read, so no rule was checked: not decided, never a pass.
+  assert.equal(report.verdict, "unknown");
   for (const id of ["semantics", "contrast"]) {
     const row = report.synthesis.status.find((status) => status.id === id);
     assert.deepEqual(
@@ -1504,8 +1507,11 @@ test("an axe result the file list ties to no action, lane or run says so, never 
     "the Axe tab names the file and says which labels the file list left out"
   );
   const report = JSON.parse(await readFile(result.reportFiles.json, "utf8")) as {
+    verdict: string;
     synthesis: { status: Array<{ id: string; verdict: string; detail: string }> };
   };
+  // No axe result was read, so no rule was checked: not decided, never a pass.
+  assert.equal(report.verdict, "unknown");
   for (const id of ["semantics", "contrast"]) {
     const row = report.synthesis.status.find((status) => status.id === id);
     assert.deepEqual(
