@@ -1424,7 +1424,7 @@ function runSweepProbe({
             getComputedStyle(element).cursor === "pointer" || element.hasAttribute("onclick");
           const parent = element.parentElement;
           const parentPointer = parent !== null && getComputedStyle(parent).cursor === "pointer";
-          return pointer && !parentPointer && isVisible(element) && !reachable(element);
+          return pointer && parentPointer && isVisible(element) && !reachable(element);
         })
         .map((element) => ({ selector: selectorFor(element), text: shownText(element) }));
     }
