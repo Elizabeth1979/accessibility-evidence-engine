@@ -6,6 +6,7 @@ import { test } from "node:test";
 import {
   baselineOf,
   compareWithBaseline,
+  comparisonAnnotations,
   comparisonMarkdown,
   unfinishedCases
 } from "./eval-baseline.mjs";
@@ -227,6 +228,25 @@ test("the comparison says how to accept a change, but not when a run did not fin
   assert.match(markdown, /case `archive`: .*now missed \(the run did not finish: page\.goto/);
   assert.match(markdown, /did not finish.*run the eval again/i);
   assert.doesNotMatch(markdown, /--update-snapshots/);
+});
+
+test("each change is one GitHub error line, naming its family and case", () => {
+  const changes = compareWithBaseline(baseline, evalWith({ [pageOf("archive")]: {} }));
+  assert.equal(
+    comparisonAnnotations(changes),
+    "::error::Accessible names, case archive: was found by button-name at #archive, now missed\n"
+  );
+  assert.equal(comparisonAnnotations([]), "");
+});
+
+test("a reason with line breaks or a percent sign stays one whole annotation", () => {
+  const broken = evalWith({
+    [pageOf("archive")]: { infrastructureError: "timed out\nat 50%" }
+  });
+  assert.match(
+    comparisonAnnotations(compareWithBaseline(baseline, broken)),
+    /^::error::Accessible names, case archive: .*timed out%0Aat 50%25\)\n$/
+  );
 });
 
 test("accepted changes ask only for the baseline to be committed", () => {

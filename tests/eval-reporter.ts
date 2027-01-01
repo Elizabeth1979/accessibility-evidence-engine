@@ -14,6 +14,7 @@ import { remediationRegistry } from "@aee/schemas";
 import {
   baselineOf,
   compareWithBaseline,
+  comparisonAnnotations,
   comparisonMarkdown,
   unfinishedCases,
   type Baseline
@@ -95,7 +96,9 @@ export default class EvalReporter implements Reporter {
     const comparison = comparisonMarkdown(changes, result, { accepted });
     await writeFile(path.join(OUTPUT_DIR, "comparison.md"), comparison);
     console.log(`\n${comparison}`);
-    return finished && (changes.length === 0 || accepted) ? undefined : { status: "failed" };
+    if (finished && (changes.length === 0 || accepted)) return undefined;
+    if (process.env.GITHUB_ACTIONS) process.stdout.write(comparisonAnnotations(changes));
+    return { status: "failed" };
   }
 }
 
