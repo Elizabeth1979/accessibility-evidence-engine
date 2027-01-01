@@ -102,6 +102,19 @@ export function comparisonMarkdown(changes, result, { accepted = false } = {}) {
   return `${lines.join("\n")}\n`;
 }
 
+/**
+ * Each change as a GitHub Actions error, so the run's page names the case beside the failure and
+ * not only its log. Annotations show no Markdown, and GitHub reads %, CR and LF escaped.
+ */
+export function comparisonAnnotations(changes) {
+  return changes
+    .map(({ name, family, was, now }) => `${family}, ${name}: was ${was}, now ${now}`)
+    .map((text) => text.replaceAll("`", "").replaceAll("%", "%25"))
+    .map((text) => text.replaceAll("\r", "%0D").replaceAll("\n", "%0A"))
+    .map((text) => `::error::${text}\n`)
+    .join("");
+}
+
 /** Sorted where the eval's order can vary, so the same answers always make the same file. */
 function answersOf({ cases, unattributed }) {
   const findingOrder = (a, b) => compareText(findingKey(a), findingKey(b));
