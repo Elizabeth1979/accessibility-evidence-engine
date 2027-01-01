@@ -65,7 +65,10 @@ npm run lint
 npm run test:unit
 npm run test:coverage
 npm run test:playwright
+npm run eval
 ```
+
+`npm run eval` is for a change to a package, a dependency or the test lab: it compares what each check answers on the lab with the committed baseline.
 
 If a change does not require a browser test, explain why in the pull request rather than silently omitting the check.
 

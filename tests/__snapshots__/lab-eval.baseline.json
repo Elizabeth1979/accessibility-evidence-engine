@@ -1,0 +1,361 @@
+{
+  "cases": [
+    {
+      "id": "unnamed-archive-button",
+      "family": "accessible-name",
+      "expected": {
+        "outcome": "failed",
+        "element": "#archive-project"
+      },
+      "result": "found",
+      "atExpectedElement": true,
+      "found": [
+        {
+          "ruleId": "button-name",
+          "selector": "#archive-project"
+        }
+      ]
+    },
+    {
+      "id": "unnamed-archive-button/fixed",
+      "family": "accessible-name",
+      "expected": {
+        "outcome": "passed",
+        "element": "#archive-project"
+      },
+      "result": "correct",
+      "found": []
+    },
+    {
+      "id": "unnamed-help-link",
+      "family": "accessible-name",
+      "expected": {
+        "outcome": "failed",
+        "element": "#help-link"
+      },
+      "result": "found",
+      "atExpectedElement": true,
+      "found": [
+        {
+          "ruleId": "link-name",
+          "selector": "#help-link"
+        }
+      ]
+    },
+    {
+      "id": "unnamed-help-link/fixed",
+      "family": "accessible-name",
+      "expected": {
+        "outcome": "passed",
+        "element": "#help-link"
+      },
+      "result": "correct",
+      "found": []
+    },
+    {
+      "id": "unlabelled-search",
+      "family": "accessible-name",
+      "expected": {
+        "outcome": "failed",
+        "element": "#project-search"
+      },
+      "result": "found",
+      "atExpectedElement": true,
+      "found": [
+        {
+          "ruleId": "label",
+          "selector": "#project-search"
+        }
+      ]
+    },
+    {
+      "id": "unlabelled-search/fixed",
+      "family": "accessible-name",
+      "expected": {
+        "outcome": "passed",
+        "element": "#project-search"
+      },
+      "result": "correct",
+      "found": []
+    },
+    {
+      "id": "chart-without-alt",
+      "family": "image-purpose",
+      "expected": {
+        "outcome": "failed",
+        "element": "#usage-chart"
+      },
+      "result": "found",
+      "atExpectedElement": true,
+      "found": [
+        {
+          "ruleId": "image-alt",
+          "selector": "#usage-chart"
+        }
+      ]
+    },
+    {
+      "id": "chart-without-alt/fixed",
+      "family": "image-purpose",
+      "expected": {
+        "outcome": "passed",
+        "element": "#usage-chart"
+      },
+      "result": "correct",
+      "found": []
+    },
+    {
+      "id": "faint-hint-text",
+      "family": "color-contrast",
+      "expected": {
+        "outcome": "failed",
+        "element": "#usage-hint"
+      },
+      "result": "found",
+      "atExpectedElement": true,
+      "found": [
+        {
+          "ruleId": "color-contrast",
+          "selector": "#usage-hint"
+        }
+      ]
+    },
+    {
+      "id": "faint-hint-text/fixed",
+      "family": "color-contrast",
+      "expected": {
+        "outcome": "passed",
+        "element": "#usage-hint"
+      },
+      "result": "correct",
+      "found": []
+    },
+    {
+      "id": "empty-heading",
+      "family": "heading-structure",
+      "expected": {
+        "outcome": "failed",
+        "element": "#usage-heading"
+      },
+      "result": "found",
+      "atExpectedElement": true,
+      "found": [
+        {
+          "ruleId": "empty-heading",
+          "selector": "#usage-heading"
+        }
+      ]
+    },
+    {
+      "id": "empty-heading/fixed",
+      "family": "heading-structure",
+      "expected": {
+        "outcome": "passed",
+        "element": "#usage-heading"
+      },
+      "result": "correct",
+      "found": []
+    },
+    {
+      "id": "wrong-heading-level",
+      "family": "heading-structure",
+      "expected": {
+        "outcome": "failed",
+        "element": "#settings-heading"
+      },
+      "result": "missed",
+      "found": []
+    },
+    {
+      "id": "wrong-heading-level/fixed",
+      "family": "heading-structure",
+      "expected": {
+        "outcome": "passed",
+        "element": "#settings-heading"
+      },
+      "result": "correct",
+      "found": []
+    },
+    {
+      "id": "click-only-export",
+      "family": "keyboard-operation",
+      "expected": {
+        "outcome": "failed",
+        "element": "#export-report"
+      },
+      "result": "found",
+      "atExpectedElement": true,
+      "found": [
+        {
+          "ruleId": "pointer-only",
+          "selector": "#export-report"
+        }
+      ]
+    },
+    {
+      "id": "click-only-export/fixed",
+      "family": "keyboard-operation",
+      "expected": {
+        "outcome": "passed",
+        "element": "#export-report"
+      },
+      "result": "correct",
+      "found": []
+    },
+    {
+      "id": "hover-only-plan-details",
+      "family": "hover-focus-equivalence",
+      "expected": {
+        "outcome": "failed",
+        "element": "#plan-details"
+      },
+      "result": "found",
+      "atExpectedElement": true,
+      "found": [
+        {
+          "ruleId": "hover-only",
+          "selector": "#plan-details"
+        }
+      ]
+    },
+    {
+      "id": "hover-only-plan-details/fixed",
+      "family": "hover-focus-equivalence",
+      "expected": {
+        "outcome": "inapplicable"
+      },
+      "result": "correct",
+      "found": []
+    },
+    {
+      "id": "focus-lost-after-archive",
+      "family": "focus-management",
+      "expected": {
+        "outcome": "failed",
+        "element": "#archive-project"
+      },
+      "result": "found",
+      "atExpectedElement": true,
+      "found": [
+        {
+          "ruleId": "focus-lost",
+          "selector": "#archive-project"
+        }
+      ]
+    },
+    {
+      "id": "focus-lost-after-archive/fixed",
+      "family": "focus-management",
+      "expected": {
+        "outcome": "passed",
+        "element": "#archive-project"
+      },
+      "result": "correct",
+      "found": []
+    },
+    {
+      "id": "silent-status-message",
+      "family": "status-messages",
+      "expected": {
+        "outcome": "failed",
+        "element": "#action-status"
+      },
+      "result": "found",
+      "atExpectedElement": true,
+      "found": [
+        {
+          "ruleId": "status-not-announced",
+          "selector": "#action-status"
+        }
+      ]
+    },
+    {
+      "id": "silent-status-message/fixed",
+      "family": "status-messages",
+      "expected": {
+        "outcome": "passed",
+        "element": "#action-status"
+      },
+      "result": "correct",
+      "found": []
+    },
+    {
+      "id": "silent-sync-failure",
+      "family": "status-messages",
+      "expected": {
+        "outcome": "failed",
+        "element": "#sync-settings"
+      },
+      "result": "found",
+      "atExpectedElement": true,
+      "found": [
+        {
+          "ruleId": "failure-not-announced",
+          "selector": "#sync-settings"
+        }
+      ]
+    },
+    {
+      "id": "silent-sync-failure/fixed",
+      "family": "status-messages",
+      "expected": {
+        "outcome": "passed",
+        "element": "#sync-settings"
+      },
+      "result": "correct",
+      "found": []
+    },
+    {
+      "id": "colour-only-over-limit",
+      "family": "use-of-color",
+      "expected": {
+        "outcome": "failed",
+        "element": "#storage-limit"
+      },
+      "result": "found",
+      "atExpectedElement": true,
+      "found": [
+        {
+          "ruleId": "colour-only",
+          "selector": "#storage-limit"
+        }
+      ]
+    },
+    {
+      "id": "colour-only-over-limit/fixed",
+      "family": "use-of-color",
+      "expected": {
+        "outcome": "passed",
+        "element": "#storage-limit"
+      },
+      "result": "correct",
+      "found": []
+    },
+    {
+      "id": "text-image-banner",
+      "family": "images-of-text",
+      "expected": {
+        "outcome": "failed",
+        "element": "#upgrade-banner"
+      },
+      "result": "found",
+      "atExpectedElement": true,
+      "found": [
+        {
+          "ruleId": "text-in-image",
+          "selector": "#upgrade-banner"
+        }
+      ]
+    },
+    {
+      "id": "text-image-banner/fixed",
+      "family": "images-of-text",
+      "expected": {
+        "outcome": "inapplicable"
+      },
+      "result": "correct",
+      "found": []
+    }
+  ],
+  "unattributed": []
+}

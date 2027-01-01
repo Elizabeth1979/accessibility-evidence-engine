@@ -340,9 +340,6 @@ function familySentence(family) {
 }
 
 function caseRow(scored) {
-  const expected = scored.expected.element
-    ? `${scored.expected.outcome} at ${code(scored.expected.element)}`
-    : scored.expected.outcome;
   const where =
     scored.result === "found" && scored.atExpectedElement === false
       ? `, but at ${scored.found.map(({ selector }) => code(selector)).join(", ")}`
@@ -350,7 +347,12 @@ function caseRow(scored) {
         ? `: ${scored.found.map(({ ruleId, selector }) => `${code(ruleId)} at ${code(selector)}`).join(", ")}`
         : "";
   const reason = scored.reason ? ` (${scored.reason})` : "";
-  return `| ${code(scored.id)} | ${scored.family} | ${expected} | ${scored.runs.join(", ")} | ${scored.result}${where}${reason} |`;
+  return `| ${code(scored.id)} | ${scored.family} | ${describeExpected(scored.expected)} | ${scored.runs.join(", ")} | ${scored.result}${where}${reason} |`;
+}
+
+/** A case's known answer in words, such as "failed at `#archive-project`". */
+export function describeExpected({ outcome, element }) {
+  return element ? `${outcome} at ${code(element)}` : outcome;
 }
 
 function rateCell(rate) {
@@ -367,7 +369,7 @@ function plural(count, word) {
   return count === 1 ? word : `${word}s`;
 }
 
-// A table cell's code span: a pipe would end the cell, and a backtick the span.
-function code(text) {
+/** A code span that is safe in a table cell: a pipe would end the cell, and a backtick the span. */
+export function code(text) {
   return `\`${String(text).replaceAll("`", "'").replaceAll("|", "\\|")}\``;
 }
